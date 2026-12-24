@@ -1,0 +1,926 @@
+// INSCRIVA 2.0 — Multi-Tenant College Admission Management & Student Enrollment SaaS
+// PostgreSQL schema via Prisma ORM
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------------------
+// ENUMS
+// ---------------------------------------------------------------------------
+
+enum InstitutionStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum UserRole {
+  PLATFORM_SUPER_ADMIN
+  INSTITUTION_ADMIN
+  ADMISSION_OFFICER
+  APPLICATION_REVIEWER
+  DOCUMENT_VERIFICATION_OFFICER
+  READ_ONLY_AUDITOR
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum CampaignStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  CLOSED
+  ARCHIVED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  INITIAL_SCREENING
+  DOCUMENT_VERIFICATION
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  WAITLISTED
+  ENROLLMENT_CONFIRMED
+  WITHDRAWN
+}
+
+enum FormFieldType {
+  SHORT_TEXT
+  LONG_TEXT
+  EMAIL
+  PHONE
+  NUMBER
+  DATE
+  DROPDOWN
+  MULTI_SELECT
+  RADIO
+  CHECKBOX
+  FILE_UPLOAD
+  ADDRESS
+  SECTION_HEADING
+  PARAGRAPH
+  YES_NO
+  CONSENT
+}
+
+enum DocumentVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  RESUBMISSION_REQUIRED
+}
+
+enum ExportJobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  BROWSER
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum SupportRequestStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+// ---------------------------------------------------------------------------
+// 1. PLATFORM USERS & SESSIONS
+// ---------------------------------------------------------------------------
+
+model PlatformUser {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String
+  fullName        String
+  phone           String?
+  isSuperAdmin    Boolean   @default(false)
+  isActive        Boolean   @default(true)
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  memberships             InstitutionMembership[]
+  sessions                Session[]
+  statusChanges           ApplicationStatusHistory[]
+  documentVerifications   DocumentVerification[]
+  applicationReviews      ApplicationReview[]
+  adminRemarks            AdminRemark[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  exportJobs              ExportJob[]
+  exportHistories         ExportHistory[]
+  auditLogs               AuditLog[]
+  assignedApplications    ApplicationAssignment[]    @relation("AssignedOfficer")
+  assignedByApplications  ApplicationAssignment[]    @relation("AssignedByUser")
+  sentInvitations         Invitation[]               @relation("InvitedByUser")
+  supportRequests         SupportRequest[]
+
+  @@index([email])
+  @@index([isActive, deletedAt])
+}
+
+model Session {
+  id            String       @id @default(cuid())
+  userId        String
+  tokenHash     String       @unique
+  institutionId String?
+  ipAddress     String?
+  userAgent     String?
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  createdAt     DateTime     @default(now())
+
+  user PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------------------
+// 2–4. INSTITUTIONS, MEMBERSHIPS & SETTINGS
+// ---------------------------------------------------------------------------
+
+model Institution {
+  id          String            @id @default(cuid())
+  slug        String            @unique
+  name        String
+  code        String            @unique
+  status      InstitutionStatus @default(PENDING)
+  logoUrl     String?
+  website     String?
+  email       String
+  phone       String?
+  address     String?
+  city        String?
+  state       String?
+  country     String            @default("India")
+  postalCode  String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  deletedAt   DateTime?
+
+  settings                InstitutionSettings?
+  memberships             InstitutionMembership[]
+  invitations             Invitation[]
+  academicYears           AcademicYear[]
+  campaigns               AdmissionCampaign[]
+  departments             Department[]
+  courses                 Course[]
+  courseEligibilities     CourseEligibility[]
+  seatAllocations         SeatAllocation[]
+  students                Student[]
+  applications            Application[]
+  statusHistories         ApplicationStatusHistory[]
+  forms                   AdmissionForm[]
+  documents               StudentDocument[]
+  documentVerifications   DocumentVerification[]
+  applicationReviews      ApplicationReview[]
+  adminRemarks            AdminRemark[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  exportJobs              ExportJob[]
+  exportHistories         ExportHistory[]
+  auditLogs               AuditLog[]
+  workflowStages          WorkflowStage[]
+  workflowTransitions     WorkflowTransition[]
+  applicationAssignments  ApplicationAssignment[]
+  studentConsents         StudentConsent[]
+  supportRequests         SupportRequest[]
+
+  @@index([status, deletedAt])
+  @@index([slug])
+}
+
+model InstitutionMembership {
+  id            String           @id @default(cuid())
+  institutionId String
+  userId        String
+  role          UserRole
+  status        MembershipStatus @default(ACTIVE)
+  departmentIds String[]         @default([])
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  user        PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([institutionId, userId])
+  @@index([userId])
+  @@index([institutionId, role, status])
+}
+
+model Invitation {
+  id            String    @id @default(cuid())
+  institutionId String
+  email         String
+  role          UserRole
+  tokenHash     String    @unique
+  invitedById   String
+  expiresAt     DateTime
+  acceptedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  invitedBy   PlatformUser @relation("InvitedByUser", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, email])
+  @@index([expiresAt])
+}
+
+model InstitutionSettings {
+  id                   String   @id @default(cuid())
+  institutionId        String   @unique
+  timeZone             String   @default("Asia/Kolkata")
+  dateFormat           String   @default("DD/MM/YYYY")
+  applicationIdPrefix  String   @default("INS")
+  applicationIdSeq     Int      @default(0)
+  requireGender        Boolean  @default(false)
+  requireNationality   Boolean  @default(true)
+  requiredDocuments    String[] @default(["STUDENT_PHOTO", "MARKSHEET_10TH", "MARKSHEET_12TH"])
+  retentionDays        Int      @default(1825)
+  allowDuplicateEmail  Boolean  @default(false)
+  confirmationMessage  String   @default("Thank you! Your application has been received successfully.")
+  updatedAt            DateTime @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+}
+
+model SupportRequest {
+  id            String               @id @default(cuid())
+  institutionId String?
+  userId        String
+  subject       String
+  description   String
+  status        SupportRequestStatus @default(OPEN)
+  priority      String               @default("NORMAL")
+  resolution    String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  institution Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  user        PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([institutionId])
+}
+
+// ---------------------------------------------------------------------------
+// 5–6. ACADEMIC YEARS & ADMISSION CAMPAIGNS
+// ---------------------------------------------------------------------------
+
+model AcademicYear {
+  id            String   @id @default(cuid())
+  institutionId String
+  name          String
+  code          String
+  startDate     DateTime
+  endDate       DateTime
+  isCurrent     Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  institution     Institution         @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  campaigns       AdmissionCampaign[]
+  courses         Course[]
+  seatAllocations SeatAllocation[]
+  applications    Application[]
+
+  @@unique([institutionId, code])
+  @@index([institutionId, isCurrent])
+}
+
+model AdmissionCampaign {
+  id                  String         @id @default(cuid())
+  institutionId       String
+  academicYearId      String
+  slug                String
+  title               String
+  description         String?
+  status              CampaignStatus @default(DRAFT)
+  opensAt             DateTime?
+  closesAt            DateTime?
+  confirmationMessage String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  deletedAt           DateTime?
+
+  institution  Institution     @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear    @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  forms        AdmissionForm[]
+  applications Application[]
+
+  @@unique([institutionId, slug])
+  @@index([institutionId, status, deletedAt])
+}
+
+// ---------------------------------------------------------------------------
+// 7–10. DEPARTMENTS, COURSES, ELIGIBILITY & SEAT ALLOCATIONS
+// ---------------------------------------------------------------------------
+
+model Department {
+  id            String    @id @default(cuid())
+  institutionId String
+  code          String
+  name          String
+  description   String?
+  headName      String?
+  headEmail     String?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  institution  Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  courses      Course[]
+  applications Application[]
+
+  @@unique([institutionId, code])
+  @@index([institutionId, isActive, deletedAt])
+}
+
+model Course {
+  id                String    @id @default(cuid())
+  institutionId     String
+  departmentId      String
+  academicYearId    String?
+  code              String
+  name              String
+  degreeType        String
+  durationYears     Float     @default(4)
+  specialization    String?
+  sanctionedSeats   Int       @default(60)
+  allocatedSeats    Int       @default(0)
+  admissionFee      Decimal?  @db.Decimal(12, 2)
+  currency          String    @default("INR")
+  isAcceptingApps   Boolean   @default(true)
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  institution     Institution         @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  department      Department          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  academicYear    AcademicYear?       @relation(fields: [academicYearId], references: [id], onDelete: SetNull)
+  eligibilities   CourseEligibility[]
+  seatAllocations SeatAllocation[]
+  applications    Application[]
+  formFields      AdmissionFormField[]
+
+  @@unique([institutionId, code])
+  @@index([institutionId, departmentId, isActive])
+}
+
+model CourseEligibility {
+  id                String   @id @default(cuid())
+  institutionId     String
+  courseId          String
+  minPercentage     Float?
+  minCgpa           Float?
+  requiredSubjects  String[] @default([])
+  allowedBoards     String[] @default([])
+  minQualification  String?
+  maxAge            Int?
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  course      Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId, courseId])
+}
+
+model SeatAllocation {
+  id             String   @id @default(cuid())
+  institutionId  String
+  courseId       String
+  academicYearId String
+  category       String   @default("GENERAL")
+  sanctioned     Int
+  allocated      Int      @default(0)
+  reserved       Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  institution  Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  course       Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+
+  @@unique([courseId, academicYearId, category])
+  @@index([institutionId, courseId])
+}
+
+// ---------------------------------------------------------------------------
+// 11–13. STUDENTS, APPLICATIONS & STATUS HISTORY
+// ---------------------------------------------------------------------------
+
+model Student {
+  id                 String    @id @default(cuid())
+  institutionId      String
+  regNo              String?
+  fullName           String
+  dateOfBirth        DateTime?
+  gender             String?
+  email              String
+  phone              String
+  alternatePhone     String?
+  address            String?
+  district           String?
+  state              String?
+  postalCode         String?
+  nationality        String?
+  guardianName       String?
+  guardianPhone      String?
+  emergencyContact   String?
+  previousSchool     String?
+  boardUniversity    String?
+  qualification      String?
+  passingYear        Int?
+  marksObtained      Float?
+  maxMarks           Float?
+  percentage         Float?
+  cgpa               Float?
+  subjectDetails     Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  institution  Institution      @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  applications Application[]
+  documents    StudentDocument[]
+  consents     StudentConsent[]
+
+  @@index([institutionId, email])
+  @@index([institutionId, regNo])
+  @@index([institutionId, fullName])
+  @@index([institutionId, deletedAt])
+}
+
+model Application {
+  id                 String            @id @default(cuid())
+  institutionId      String
+  applicationNumber  String
+  studentId          String
+  academicYearId     String
+  campaignId         String?
+  departmentId       String
+  courseId           String
+  formVersionId      String?
+  specialization     String?
+  admissionCategory  String            @default("GENERAL")
+  status             ApplicationStatus @default(SUBMITTED)
+  source             String?
+  rejectionReason    String?
+  seatCategory       String?
+  seatAllocatedAt    DateTime?
+  idempotencyKey     String?
+  submittedAt        DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  deletedAt          DateTime?
+
+  institution     Institution                @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  student         Student                    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  academicYear    AcademicYear               @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  campaign        AdmissionCampaign?         @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  department      Department                 @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  course          Course                     @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  formVersion     AdmissionFormVersion?      @relation(fields: [formVersionId], references: [id], onDelete: SetNull)
+  statusHistory   ApplicationStatusHistory[]
+  responses       ApplicationResponse[]
+  documents       StudentDocument[]
+  reviews         ApplicationReview[]
+  remarks         AdminRemark[]
+  assignments     ApplicationAssignment[]
+  consents        StudentConsent[]
+
+  @@unique([institutionId, applicationNumber])
+  @@unique([institutionId, idempotencyKey])
+  @@index([institutionId, status, submittedAt])
+  @@index([institutionId, departmentId])
+  @@index([institutionId, courseId])
+  @@index([institutionId, academicYearId])
+  @@index([institutionId, deletedAt])
+  @@index([studentId])
+}
+
+model ApplicationStatusHistory {
+  id            String             @id @default(cuid())
+  institutionId String
+  applicationId String
+  fromStatus    ApplicationStatus?
+  toStatus      ApplicationStatus
+  actorId       String?
+  reason        String?
+  metadata      Json?
+  createdAt     DateTime           @default(now())
+
+  institution Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  application Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actor       PlatformUser? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, applicationId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// 14–17. DYNAMIC ADMISSION FORMS, VERSIONS, FIELDS & RESPONSES
+// ---------------------------------------------------------------------------
+
+model AdmissionForm {
+  id                  String    @id @default(cuid())
+  institutionId       String
+  campaignId          String?
+  title               String
+  slug                String
+  description         String?
+  isPublished         Boolean   @default(false)
+  publishedVersionId  String?
+  closesAt            DateTime?
+  confirmationMessage String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  institution Institution            @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  campaign    AdmissionCampaign?     @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  versions    AdmissionFormVersion[]
+
+  @@unique([institutionId, slug])
+  @@index([institutionId, isPublished, deletedAt])
+}
+
+model AdmissionFormVersion {
+  id          String    @id @default(cuid())
+  formId      String
+  version     Int
+  title       String
+  description String?
+  isPublished Boolean   @default(false)
+  publishedAt DateTime?
+  schemaHash  String
+  createdAt   DateTime  @default(now())
+
+  form         AdmissionForm        @relation(fields: [formId], references: [id], onDelete: Cascade)
+  fields       AdmissionFormField[]
+  applications Application[]
+
+  @@unique([formId, version])
+  @@index([formId, isPublished])
+}
+
+model AdmissionFormField {
+  id               String        @id @default(cuid())
+  formVersionId    String
+  courseId         String?
+  fieldKey         String
+  label            String
+  description      String?
+  placeholder      String?
+  type             FormFieldType
+  step             Int           @default(1)
+  section          String        @default("General")
+  sortOrder        Int           @default(0)
+  required         Boolean       @default(false)
+  options          Json?
+  validationRules  Json?
+  conditionalLogic Json?
+  createdAt        DateTime      @default(now())
+
+  formVersion AdmissionFormVersion  @relation(fields: [formVersionId], references: [id], onDelete: Cascade)
+  course      Course?               @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  responses   ApplicationResponse[]
+
+  @@unique([formVersionId, fieldKey])
+  @@index([formVersionId, step, sortOrder])
+}
+
+model ApplicationResponse {
+  id            String   @id @default(cuid())
+  applicationId String
+  fieldId       String
+  fieldKey      String
+  fieldLabel    String
+  valueJson     Json
+  createdAt     DateTime @default(now())
+
+  application Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  field       AdmissionFormField @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, fieldId])
+  @@index([applicationId])
+}
+
+// ---------------------------------------------------------------------------
+// 18–19. STUDENT DOCUMENTS & VERIFICATIONS
+// ---------------------------------------------------------------------------
+
+model StudentDocument {
+  id                 String                     @id @default(cuid())
+  institutionId      String
+  studentId          String
+  applicationId      String?
+  documentType       String
+  originalName       String
+  storageKey         String                     @unique
+  mimeType           String
+  sizeBytes          Int
+  checksumSha256     String
+  verificationStatus DocumentVerificationStatus @default(PENDING)
+  version            Int                        @default(1)
+  uploadedAt         DateTime                   @default(now())
+  deletedAt          DateTime?
+
+  institution   Institution            @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  student       Student                @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  application   Application?           @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  verifications DocumentVerification[]
+
+  @@index([institutionId, applicationId])
+  @@index([institutionId, studentId, verificationStatus])
+}
+
+model DocumentVerification {
+  id            String                     @id @default(cuid())
+  institutionId String
+  documentId    String
+  verifierId    String
+  status        DocumentVerificationStatus
+  remarks       String?
+  verifiedAt    DateTime                   @default(now())
+
+  institution Institution     @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  document    StudentDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  verifier    PlatformUser    @relation(fields: [verifierId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, documentId, verifiedAt])
+}
+
+// ---------------------------------------------------------------------------
+// 20–21. REVIEWS & ADMIN REMARKS
+// ---------------------------------------------------------------------------
+
+model ApplicationReview {
+  id             String   @id @default(cuid())
+  institutionId  String
+  applicationId  String
+  reviewerId     String
+  score          Float?
+  recommendation String
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  application Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  reviewer    PlatformUser @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, applicationId])
+}
+
+model AdminRemark {
+  id            String   @id @default(cuid())
+  institutionId String
+  applicationId String
+  authorId      String
+  content       String
+  isInternal    Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  application Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  author      PlatformUser @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, applicationId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// 22–23. NOTIFICATIONS & PREFERENCES
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id             String                     @id @default(cuid())
+  institutionId  String?
+  userId         String?
+  recipientEmail String?
+  eventType      String
+  channel        NotificationChannel        @default(IN_APP)
+  title          String
+  message        String
+  metadata       Json?
+  isRead         Boolean                    @default(false)
+  readAt         DateTime?
+  deliveryStatus NotificationDeliveryStatus @default(PENDING)
+  deliveryError  String?
+  retryCount     Int                        @default(0)
+  sentAt         DateTime?
+  createdAt      DateTime                   @default(now())
+
+  institution Institution?  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  user        PlatformUser? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@index([institutionId, deliveryStatus])
+}
+
+model NotificationPreference {
+  id            String   @id @default(cuid())
+  institutionId String
+  userId        String
+  eventType     String
+  inAppEnabled  Boolean  @default(true)
+  emailEnabled  Boolean  @default(true)
+  browserEnabled Boolean @default(false)
+  updatedAt     DateTime @updatedAt
+
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  user        PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([institutionId, userId, eventType])
+}
+
+// ---------------------------------------------------------------------------
+// 24–25. EXPORT JOBS & EXPORT HISTORY
+// ---------------------------------------------------------------------------
+
+model ExportJob {
+  id             String          @id @default(cuid())
+  institutionId  String
+  requestedById  String
+  status         ExportJobStatus @default(QUEUED)
+  filters        Json
+  selectedFields String[]
+  rowCount       Int             @default(0)
+  fileName       String?
+  storageKey     String?
+  errorMessage   String?
+  expiresAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime        @default(now())
+
+  institution Institution     @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  requestedBy PlatformUser    @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  histories   ExportHistory[]
+
+  @@index([institutionId, status, createdAt])
+}
+
+model ExportHistory {
+  id            String   @id @default(cuid())
+  institutionId String
+  exportJobId   String?
+  exportedById  String
+  fileName      String
+  rowCount      Int
+  filters       Json
+  columns       String[]
+  ipAddress     String?
+  createdAt     DateTime @default(now())
+
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  exportJob   ExportJob?   @relation(fields: [exportJobId], references: [id], onDelete: SetNull)
+  exportedBy  PlatformUser @relation(fields: [exportedById], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// 26. AUDIT LOG
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  institutionId String?
+  actorId       String?
+  actorEmail    String?
+  action        String
+  targetType    String
+  targetId      String?
+  metadata      Json?
+  ipAddress     String?
+  userAgent     String?
+  createdAt     DateTime @default(now())
+
+  institution Institution?  @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  actor       PlatformUser? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, createdAt])
+  @@index([action, createdAt])
+  @@index([actorId])
+}
+
+// ---------------------------------------------------------------------------
+// 27–28. WORKFLOW STAGES & TRANSITIONS
+// ---------------------------------------------------------------------------
+
+model WorkflowStage {
+  id            String            @id @default(cuid())
+  institutionId String
+  statusKey     ApplicationStatus
+  label         String
+  description   String?
+  sortOrder     Int
+  allowedRoles  UserRole[]        @default([])
+  isTerminal    Boolean           @default(false)
+  slaHours      Int?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  institution     Institution          @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  fromTransitions WorkflowTransition[] @relation("FromStage")
+  toTransitions   WorkflowTransition[] @relation("ToStage")
+
+  @@unique([institutionId, statusKey])
+  @@index([institutionId, sortOrder])
+}
+
+model WorkflowTransition {
+  id             String     @id @default(cuid())
+  institutionId  String
+  fromStageId    String
+  toStageId      String
+  allowedRoles   UserRole[] @default([])
+  requiresReason Boolean    @default(false)
+  allocatesSeat  Boolean    @default(false)
+  releasesSeat   Boolean    @default(false)
+  createdAt      DateTime   @default(now())
+
+  institution Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  fromStage   WorkflowStage @relation("FromStage", fields: [fromStageId], references: [id], onDelete: Cascade)
+  toStage     WorkflowStage @relation("ToStage", fields: [toStageId], references: [id], onDelete: Cascade)
+
+  @@unique([fromStageId, toStageId])
+  @@index([institutionId])
+}
+
+// ---------------------------------------------------------------------------
+// 29–30. APPLICATION ASSIGNMENTS & STUDENT CONSENTS (DPDP)
+// ---------------------------------------------------------------------------
+
+model ApplicationAssignment {
+  id            String    @id @default(cuid())
+  institutionId String
+  applicationId String
+  officerId     String
+  assignedById  String
+  notes         String?
+  assignedAt    DateTime  @default(now())
+  unassignedAt  DateTime?
+
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  application Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  officer     PlatformUser @relation("AssignedOfficer", fields: [officerId], references: [id], onDelete: Restrict)
+  assignedBy  PlatformUser @relation("AssignedByUser", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, officerId, unassignedAt])
+  @@index([applicationId])
+}
+
+model StudentConsent {
+  id            String    @id @default(cuid())
+  institutionId String
+  studentId     String
+  applicationId String?
+  purpose       String
+  consentText   String
+  granted       Boolean   @default(true)
+  ipAddress     String?
+  userAgent     String?
+  grantedAt     DateTime  @default(now())
+  revokedAt     DateTime?
+
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  student     Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  application Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, studentId])
+}

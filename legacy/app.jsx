@@ -141,7 +141,7 @@ function restoreActiveDraft() {
   } catch { return null; }
 }
 
-function StudentForm({ initial, onSave, onClose, departments, onDirtyChange, onExported }) {
+function StudentForm({ initial, onSave, onClose, departments, onDirtyChange = () => {}, onExported = () => {} }) {
   const draftKey = draftKeyFor(initial);
   const savedDraft = readDraft(draftKey);
   const recovered = initial.__restoredDraft === true;

@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --line: #e4e7f2;
+  --ink: #141838;
+  --dim: #5d6484;
+  --primary: #5b47e0;
+  --accent: #087f6b;
+  --danger: #dc2626;
+  --warning: #b45309;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-figtree), system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-bricolage), system-ui, -apple-system, sans-serif;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+}
+
+.auth-dot-grid {
+  background-image: radial-gradient(rgba(91, 71, 224, 0.16) 1px, transparent 1.25px);
+  background-size: 26px 26px;
+}
+
+@keyframes auth-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.04);
+  }
+  100% {
+    transform: translate3d(-10px, 12px, 0) scale(0.98);
+  }
+}
+
+@keyframes auth-float-slow {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-16px) rotate(6deg);
+  }
+}
+
+.animate-auth-drift {
+  animation: auth-drift 16s ease-in-out infinite;
+}
+
+.animate-auth-float {
+  animation: auth-float-slow 12s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-auth-drift,
+  .animate-auth-float {
+    animation: none !important;
+  }
+}
