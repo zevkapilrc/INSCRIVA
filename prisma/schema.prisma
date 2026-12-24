@@ -1,4 +1,4 @@
-// INSCRIVA 2.0 — Multi-Tenant College Admission Management & Student Enrollment SaaS
+// INSCRIVA — Multi-Tenant College Admission Management & Student Enrollment SaaS
 // PostgreSQL schema via Prisma ORM
 
 generator client {

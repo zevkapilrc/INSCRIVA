@@ -38,7 +38,7 @@ export default function LandingPage() {
               <span className="block text-[#087f6b]">beautifully in order.</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-7 text-[#5d6484] sm:text-lg">
-              INSCRIVA 2.0 helps colleges run multi-tenant admission campaigns, build versioned
+              INSCRIVA helps colleges run multi-tenant admission campaigns, build versioned
               forms, verify documents, manage seat allocations, and export audit-ready CSV reports.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">

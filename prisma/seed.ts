@@ -205,7 +205,7 @@ async function main() {
     });
   }
 
-  console.log('INSCRIVA 2.0 seed completed:', { superAdmin: superEmail, institution: institution.slug });
+  console.log('INSCRIVA seed completed:', { superAdmin: superEmail, institution: institution.slug });
 }
 
 main()

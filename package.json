@@ -2,7 +2,7 @@
   "name": "inscriva",
   "version": "2.0.0",
   "private": true,
-  "description": "INSCRIVA 2.0 — Multi-tenant College Admission Management & Student Enrollment SaaS",
+  "description": "INSCRIVA — Multi-tenant College Admission Management & Student Enrollment SaaS",
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",

@@ -17,7 +17,7 @@ export async function GET() {
   return Response.json(
     {
       status: healthy ? 'ok' : 'degraded',
-      service: 'INSCRIVA 2.0',
+      service: 'INSCRIVA',
       database: dbStatus,
       timestamp: new Date().toISOString(),
     },
